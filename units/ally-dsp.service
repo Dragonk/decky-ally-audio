@@ -4,14 +4,14 @@
 Description=Ally Audio: lancuch Dolby (PipeWire)
 After=pipewire.service wireplumber.service
 BindsTo=pipewire.service
-ConditionPathExists=/home/deck/ally-dsp-fix/render.conf
-ConditionPathExists=/home/deck/ally-dsp-fix/lv2
+ConditionPathExists=%h/ally-dsp-fix/render.conf
+ConditionPathExists=%h/ally-dsp-fix/lv2
 
 [Service]
 Type=simple
-Environment="LV2_PATH=/home/deck/ally-dsp-fix/lv2:/usr/lib/lv2"
+Environment="LV2_PATH=%h/ally-dsp-fix/lv2:/usr/lib/lv2"
 Environment=MALLOC_ARENA_MAX=1
-ExecStart=/usr/bin/pipewire -c /home/deck/ally-dsp-fix/render.conf
+ExecStart=/usr/bin/pipewire -c %h/ally-dsp-fix/render.conf
 Restart=on-failure
 RestartSec=1
 LimitMEMLOCK=102400K

@@ -5,7 +5,7 @@ BindsTo=pipewire.service
 
 [Service]
 Type=simple
-ExecStart=/home/deck/ally-dsp-fix/streams.sh
+ExecStart=%h/ally-dsp-fix/streams.sh
 Restart=always
 RestartSec=2
 

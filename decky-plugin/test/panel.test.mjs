@@ -29,6 +29,7 @@ g.DFL = {
 };
 
 let state = { enabled: true, active: 1, preset: 'movie/balanced', mic: 'off', leveler: 'on' };
+let setupState = { installed: true, units_installed: true, service_active: true, stack_present: true, conflict: false, running: false, step: '', log: '', error: '' };
 const calls = [];
 const connectArgs = [];
 g.__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit = {
@@ -43,6 +44,7 @@ g.__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit = 
         if (fn === 'set_preset') state = { ...state, preset: args[0] + '/' + args[1] };
         if (fn === 'set_mic') state = { ...state, mic: args[0] ? 'on' : 'off' };
         if (fn === 'set_leveler') state = { ...state, leveler: args[0] ? 'on' : 'off' };
+        if (fn === 'get_setup_state' || fn === 'install_stack') return setupState;
         return state;
       },
     };
@@ -121,6 +123,17 @@ const expect = lang.startsWith('pl')
   ? ['Ulepszenie audio', 'Wyrównywanie głośności', 'Profil', 'Brzmienie', 'Ulepszenie mikrofonu', 'Film', 'Zbalansowane', 'Odśwież']
   : ['Audio enhancement', 'Volume leveler', 'Profile', 'Voicing', 'Microphone enhancement', 'Movie', 'Balanced', 'Refresh'];
 for (const word of expect) check('localized "' + word + '"', allText.includes(word));
+setupState = { ...setupState, installed: false };
+let tree2;
+await act(async () => { tree2 = TestRenderer.create(plugin.content); });
+await flush();
+const setupText = tree2.root.findAll(() => true).map((n) => {
+  const p = n.props || {};
+  const parts = [p.label, p.description, p.title, typeof p.children === 'string' ? p.children : null];
+  return parts.filter(Boolean).join(' ');
+}).join(' ');
+check('setup panel offers install when the stack is missing', /Zainstaluj stack audio|Install audio stack/.test(setupText), setupText);
+setupState = { ...setupState, installed: true };
 check('no leftover globals from the old broken build', !/sp_dfl|DECKY_API/.test(allText));
 check('no leftover legacy wording', !/wyłącz mikrofon|enable microphone/i.test(allText));
 

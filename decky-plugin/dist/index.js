@@ -27,6 +27,8 @@ const setEnabled = callable("set_enabled");
 const setPreset = callable("set_preset");
 const setMic = callable("set_mic");
 const setLeveler = callable("set_leveler");
+const getSetupState = callable("get_setup_state");
+const installStack = callable("install_stack");
 const S = {
     pl: {
         title: "Ally Audio",
@@ -43,6 +45,16 @@ const S = {
         off: "wyłączone",
         refresh: "Odśwież",
         error: "Brak połączenia z backendem",
+        setup: "Konfiguracja",
+        setupStatus: "Stack audio",
+        setupMissing: "Nie zainstalowany. Kliknij poniżej, aby zainstalować bez terminala.",
+        setupReady: "Zainstalowany i gotowy.",
+        setupStep: "Krok",
+        setupError: "Błąd instalacji",
+        setupLog: "Log",
+        setupInstall: "Zainstaluj stack audio",
+        setupRepair: "Napraw stack audio",
+        setupInstalling: "Instalowanie…",
         profiles: { game: "Gra", dynamic: "Dynamiczny", movie: "Film", music: "Muzyka", voice: "Głos" },
         voicings: { balanced: "Zbalansowane", detailed: "Szczegółowe", warm: "Ciepłe" },
     },
@@ -61,25 +73,44 @@ const S = {
         off: "off",
         refresh: "Refresh",
         error: "No connection to the backend",
+        setup: "Setup",
+        setupStatus: "Audio stack",
+        setupMissing: "Not installed. Click below to install it without a terminal.",
+        setupReady: "Installed and ready.",
+        setupStep: "Step",
+        setupError: "Install failed",
+        setupLog: "Log",
+        setupInstall: "Install audio stack",
+        setupRepair: "Repair audio stack",
+        setupInstalling: "Installing…",
         profiles: { game: "Game", dynamic: "Dynamic", movie: "Movie", music: "Music", voice: "Voice" },
         voicings: { balanced: "Balanced", detailed: "Detailed", warm: "Warm" },
     },
 };
 const t = (navigator.language || "en").toLowerCase().startsWith("pl") ? S.pl : S.en;
+function SetupPanel({ setup, busy, onInstall }) {
+    const running = !!setup?.running;
+    return (SP_JSX.jsxs(DFL.PanelSection, { title: t.setup, children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: t.setupStatus, children: setup?.installed ? t.setupReady : t.setupMissing }) }), running ? (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: t.setupStep, children: setup?.step || "…" }) })) : null, setup?.error ? (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: t.setupError, children: SP_JSX.jsx("div", { style: { whiteSpace: "pre-wrap", fontSize: "12px", opacity: 0.85 }, children: setup.error }) }) })) : null, setup?.log ? (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: t.setupLog, children: SP_JSX.jsx("div", { style: { whiteSpace: "pre-wrap", fontSize: "11px", opacity: 0.7 }, children: setup.log }) }) })) : null, SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: onInstall, disabled: busy || running, children: running ? t.setupInstalling : setup?.installed ? t.setupRepair : t.setupInstall }) })] }));
+}
 function Content() {
     const [state, setState] = SP_REACT.useState(null);
+    const [setup, setSetup] = SP_REACT.useState(null);
     const [busy, setBusy] = SP_REACT.useState(false);
     const [failed, setFailed] = SP_REACT.useState(false);
     const refresh = () => {
         setBusy(true);
-        getState()
-            .then((next) => { setState(next); setFailed(false); })
+        Promise.all([getState(), getSetupState()])
+            .then(([next, nextSetup]) => {
+            setState(next);
+            setSetup(nextSetup);
+            setFailed(false);
+        })
             .catch(() => setFailed(true))
             .finally(() => setBusy(false));
     };
     SP_REACT.useEffect(() => {
         refresh();
-        const id = setInterval(refresh, 5000);
+        const id = setInterval(refresh, 3000);
         return () => clearInterval(id);
     }, []);
     const act = (p) => {
@@ -88,10 +119,20 @@ function Content() {
             .catch(() => setFailed(true))
             .finally(() => setBusy(false));
     };
+    const install = () => {
+        setBusy(true);
+        installStack()
+            .then((next) => { setSetup(next); setFailed(false); })
+            .catch(() => setFailed(true))
+            .finally(() => setBusy(false));
+    };
+    if (!setup || !setup.installed) {
+        return (SP_JSX.jsxs(SP_JSX.Fragment, { children: [SP_JSX.jsx(SetupPanel, { setup: setup, busy: busy, onInstall: install }), failed ? (SP_JSX.jsx(DFL.PanelSection, { children: SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: t.error, children: "" }) }) })) : null] }));
+    }
     const [profile, voicing] = ((state && state.preset) || "movie/balanced").split("/");
     return (SP_JSX.jsxs(DFL.PanelSection, { title: t.title, children: [SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: t.state, children: state === null
                         ? "…"
-                        : (state.enabled ? t.on : t.off) + " · " + (t.profiles[profile] || profile) + " / " + (t.voicings[voicing] || voicing) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: t.enhancement, description: t.enhancementDesc, checked: !!(state && state.enabled), disabled: busy, onChange: (value) => act(setEnabled(value)) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: t.leveler, description: t.levelerDesc, checked: !!state && state.leveler !== "off", disabled: busy, onChange: (value) => act(setLeveler(value)) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.DropdownItem, { label: t.profile, rgOptions: Object.keys(t.profiles).map((k) => ({ data: k, label: t.profiles[k] })), selectedOption: profile, disabled: busy, onChange: (option) => act(setPreset(option.data, voicing)) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.DropdownItem, { label: t.voicing, rgOptions: Object.keys(t.voicings).map((k) => ({ data: k, label: t.voicings[k] })), selectedOption: voicing, disabled: busy, onChange: (option) => act(setPreset(profile, option.data)) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: t.mic, description: t.micDesc, checked: !!state && state.mic === "on", disabled: busy, onChange: (value) => act(setMic(value)) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: refresh, disabled: busy, children: t.refresh }) }), failed ? (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: t.error, children: "" }) })) : null] }));
+                        : (state.enabled ? t.on : t.off) + " · " + (t.profiles[profile] || profile) + " / " + (t.voicings[voicing] || voicing) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: t.enhancement, description: t.enhancementDesc, checked: !!(state && state.enabled), disabled: busy, onChange: (value) => act(setEnabled(value)) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: t.leveler, description: t.levelerDesc, checked: !!state && state.leveler !== "off", disabled: busy, onChange: (value) => act(setLeveler(value)) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.DropdownItem, { label: t.profile, rgOptions: Object.keys(t.profiles).map((k) => ({ data: k, label: t.profiles[k] })), selectedOption: profile, disabled: busy, onChange: (option) => act(setPreset(option.data, voicing)) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.DropdownItem, { label: t.voicing, rgOptions: Object.keys(t.voicings).map((k) => ({ data: k, label: t.voicings[k] })), selectedOption: voicing, disabled: busy, onChange: (option) => act(setPreset(profile, option.data)) }) }), SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ToggleField, { label: t.mic, description: t.micDesc, checked: !!state && state.mic === "on", disabled: busy, onChange: (value) => act(setMic(value)) }) }), setup && !setup.service_active ? (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: install, disabled: busy, children: t.setupRepair }) })) : null, SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.ButtonItem, { layout: "below", onClick: refresh, disabled: busy, children: t.refresh }) }), failed ? (SP_JSX.jsx(DFL.PanelSectionRow, { children: SP_JSX.jsx(DFL.Field, { label: t.error, children: "" }) })) : null] }));
 }
 var index = definePlugin(() => ({
     name: t.title,

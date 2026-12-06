@@ -16,6 +16,8 @@ OUT_DIR = ROOT / "out"
 INCLUDE_FILES = ["plugin.json", "package.json", "main.py"]
 INCLUDE_DIRS = ["dist"]
 MODULE_FILES = ["README.md", "NOTICE.md", "LICENSE"]
+STACK_DIRS = ["bin", "units", "presets", "lv2", "plasma"]
+STACK_FILES = ["fix-distro.sh"]
 
 EXCLUDE_NAMES = {"__pycache__", ".DS_Store", "node_modules", ".git"}
 EXCLUDE_SUFFIXES = {".pyc", ".pyo", ".map", ".tmp"}
@@ -44,6 +46,17 @@ def collect() -> list[tuple[Path, Path]]:
         path = MODULE / name
         if path.is_file():
             entries.append((path, Path(name)))
+    for name in STACK_DIRS:
+        base = MODULE / name
+        if not base.is_dir():
+            continue
+        for path in sorted(base.rglob("*")):
+            if path.is_file() and keep(path.relative_to(base)):
+                entries.append((path, Path("stack") / name / path.relative_to(base)))
+    for name in STACK_FILES:
+        path = MODULE / name
+        if path.is_file():
+            entries.append((path, Path("stack") / name))
     return entries
 
 

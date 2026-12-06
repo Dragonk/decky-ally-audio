@@ -58,7 +58,19 @@ LGPL-3.0.
 
 ## Decky panel
 
-The panel is released from the [Decky Ally Audio repository](https://github.com/Dragonk/decky-ally-audio/releases/latest) as a standalone Decky ZIP; the installer below still copies the built panel from this checkout.
+Install the panel from the [latest release](https://github.com/Dragonk/decky-ally-audio/releases/latest)
+in Decky Loader. The release ZIP bundles the whole stack (presets, LSP LV2, units and the
+Plasma applet), and the panel's **Setup → Install audio stack** button configures it without a
+terminal:
+
+- copies the runtime to `~/ally-dsp-fix`,
+- installs and enables the user units,
+- starts the DSP chain,
+- installs the Plasma applet into `~/.local/share/plasma/plasmoids`.
+
+The manual `install.sh` below remains for CLI-only setups; it is no longer required for a
+Decky install. On Bazzite/CachyOS the panel tries to disable the conflicting system
+filter-chain with `pkexec`; on SteamOS there is no conflict.
 
 `decky-plugin/` is a Decky plugin (`api_version: 1`) with audio enhancement on/off, profile,
 voicing and microphone enhancement. It holds no audio state of its own — every action calls

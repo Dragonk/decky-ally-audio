@@ -7,8 +7,21 @@ const setEnabled = callable<[boolean], State>("set_enabled");
 const setPreset = callable<[string, string], State>("set_preset");
 const setMic = callable<[boolean], State>("set_mic");
 const setLeveler = callable<[boolean], State>("set_leveler");
+const getSetupState = callable<[], SetupState>("get_setup_state");
+const installStack = callable<[], SetupState>("install_stack");
 
 type State = { enabled: boolean; active: number; preset: string; mic: string; leveler: string; lang?: string };
+type SetupState = {
+  installed: boolean;
+  units_installed: boolean;
+  service_active: boolean;
+  stack_present: boolean;
+  conflict: boolean;
+  running: boolean;
+  step: string;
+  log: string;
+  error: string;
+};
 
 const S = {
   pl: {
@@ -26,6 +39,16 @@ const S = {
     off: "wyłączone",
     refresh: "Odśwież",
     error: "Brak połączenia z backendem",
+    setup: "Konfiguracja",
+    setupStatus: "Stack audio",
+    setupMissing: "Nie zainstalowany. Kliknij poniżej, aby zainstalować bez terminala.",
+    setupReady: "Zainstalowany i gotowy.",
+    setupStep: "Krok",
+    setupError: "Błąd instalacji",
+    setupLog: "Log",
+    setupInstall: "Zainstaluj stack audio",
+    setupRepair: "Napraw stack audio",
+    setupInstalling: "Instalowanie…",
     profiles: { game: "Gra", dynamic: "Dynamiczny", movie: "Film", music: "Muzyka", voice: "Głos" } as Record<string, string>,
     voicings: { balanced: "Zbalansowane", detailed: "Szczegółowe", warm: "Ciepłe" } as Record<string, string>,
   },
@@ -44,6 +67,16 @@ const S = {
     off: "off",
     refresh: "Refresh",
     error: "No connection to the backend",
+    setup: "Setup",
+    setupStatus: "Audio stack",
+    setupMissing: "Not installed. Click below to install it without a terminal.",
+    setupReady: "Installed and ready.",
+    setupStep: "Step",
+    setupError: "Install failed",
+    setupLog: "Log",
+    setupInstall: "Install audio stack",
+    setupRepair: "Repair audio stack",
+    setupInstalling: "Installing…",
     profiles: { game: "Game", dynamic: "Dynamic", movie: "Movie", music: "Music", voice: "Voice" } as Record<string, string>,
     voicings: { balanced: "Balanced", detailed: "Detailed", warm: "Warm" } as Record<string, string>,
   },
@@ -51,22 +84,62 @@ const S = {
 
 const t = (navigator.language || "en").toLowerCase().startsWith("pl") ? S.pl : S.en;
 
+function SetupPanel({ setup, busy, onInstall }: { setup: SetupState | null; busy: boolean; onInstall: () => void }) {
+  const running = !!setup?.running;
+  return (
+    <PanelSection title={t.setup}>
+      <PanelSectionRow>
+        <Field label={t.setupStatus}>{setup?.installed ? t.setupReady : t.setupMissing}</Field>
+      </PanelSectionRow>
+      {running ? (
+        <PanelSectionRow>
+          <Field label={t.setupStep}>{setup?.step || "…"}</Field>
+        </PanelSectionRow>
+      ) : null}
+      {setup?.error ? (
+        <PanelSectionRow>
+          <Field label={t.setupError}>
+            <div style={{ whiteSpace: "pre-wrap", fontSize: "12px", opacity: 0.85 }}>{setup.error}</div>
+          </Field>
+        </PanelSectionRow>
+      ) : null}
+      {setup?.log ? (
+        <PanelSectionRow>
+          <Field label={t.setupLog}>
+            <div style={{ whiteSpace: "pre-wrap", fontSize: "11px", opacity: 0.7 }}>{setup.log}</div>
+          </Field>
+        </PanelSectionRow>
+      ) : null}
+      <PanelSectionRow>
+        <ButtonItem layout="below" onClick={onInstall} disabled={busy || running}>
+          {running ? t.setupInstalling : setup?.installed ? t.setupRepair : t.setupInstall}
+        </ButtonItem>
+      </PanelSectionRow>
+    </PanelSection>
+  );
+}
+
 function Content() {
   const [state, setState] = useState<State | null>(null);
+  const [setup, setSetup] = useState<SetupState | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
   const refresh = () => {
     setBusy(true);
-    getState()
-      .then((next) => { setState(next); setFailed(false); })
+    Promise.all([getState(), getSetupState()])
+      .then(([next, nextSetup]) => {
+        setState(next);
+        setSetup(nextSetup);
+        setFailed(false);
+      })
       .catch(() => setFailed(true))
       .finally(() => setBusy(false));
   };
 
   useEffect(() => {
     refresh();
-    const id = setInterval(refresh, 5000);
+    const id = setInterval(refresh, 3000);
     return () => clearInterval(id);
   }, []);
 
@@ -76,6 +149,29 @@ function Content() {
       .catch(() => setFailed(true))
       .finally(() => setBusy(false));
   };
+
+  const install = () => {
+    setBusy(true);
+    installStack()
+      .then((next) => { setSetup(next); setFailed(false); })
+      .catch(() => setFailed(true))
+      .finally(() => setBusy(false));
+  };
+
+  if (!setup || !setup.installed) {
+    return (
+      <>
+        <SetupPanel setup={setup} busy={busy} onInstall={install} />
+        {failed ? (
+          <PanelSection>
+            <PanelSectionRow>
+              <Field label={t.error}>{""}</Field>
+            </PanelSectionRow>
+          </PanelSection>
+        ) : null}
+      </>
+    );
+  }
 
   const [profile, voicing] = ((state && state.preset) || "movie/balanced").split("/");
 
@@ -133,6 +229,11 @@ function Content() {
           onChange={(value: boolean) => act(setMic(value))}
         />
       </PanelSectionRow>
+      {setup && !setup.service_active ? (
+        <PanelSectionRow>
+          <ButtonItem layout="below" onClick={install} disabled={busy}>{t.setupRepair}</ButtonItem>
+        </PanelSectionRow>
+      ) : null}
       <PanelSectionRow>
         <ButtonItem layout="below" onClick={refresh} disabled={busy}>{t.refresh}</ButtonItem>
       </PanelSectionRow>
