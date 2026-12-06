@@ -66,7 +66,7 @@ terminal:
 - copies the runtime to `~/ally-dsp-fix`,
 - installs and enables the user units,
 - starts the DSP chain,
-- installs the Plasma applet into `~/.local/share/plasma/plasmoids`.
+- installs the Plasma applet into `~/.local/share/plasma/plasmoids` only when Plasma is detected.
 
 The manual `install.sh` below remains for CLI-only setups; it is no longer required for a
 Decky install. On Bazzite/CachyOS the panel tries to disable the conflicting system

@@ -53,6 +53,13 @@ def _run(cmd: list[str | Path], timeout: int = 90) -> subprocess.CompletedProces
         return subprocess.CompletedProcess(argv, 1, "", str(exc))
 
 
+def _kde_present() -> bool:
+    """Whether Plasma is installed or running for this user."""
+    if Path("/usr/bin/plasmashell").exists() or Path("/usr/bin/startplasma-wayland").exists():
+        return True
+    return _run(["pgrep", "-u", str(os.getuid()), "-x", "plasmashell"], timeout=5).returncode == 0
+
+
 def _copy_tree(src: Path, dst: Path) -> None:
     if src.is_dir():
         shutil.copytree(src, dst, dirs_exist_ok=True)
@@ -151,10 +158,12 @@ class Plugin:
         _run([FIX / "apply.sh"], timeout=180)
 
         applet = STACK / "plasma" / "org.deck.allydsp"
-        if applet.is_dir():
+        if applet.is_dir() and _kde_present():
             self._setup_step = "applet"
             self._log("installing the Plasma applet")
             _copy_tree(applet, PLASMOIDS / "org.deck.allydsp")
+        elif applet.is_dir():
+            self._log("KDE Plasma not detected; skipping the Plasma applet")
 
         if CONFLICT.exists():
             self._setup_step = "conflict"

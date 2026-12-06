@@ -7,6 +7,16 @@
 set -euo pipefail
 SELF=$(cd "$(dirname "$0")" && pwd)
 FIX="$HOME/ally-dsp-fix"
+
+has_kde() {
+  if [ -x /usr/bin/plasmashell ] || [ -x /usr/bin/startplasma-wayland ]; then
+    return 0
+  fi
+  if command -v pgrep >/dev/null 2>&1 && pgrep -u "$(id -u)" -x plasmashell >/dev/null 2>&1; then
+    return 0
+  fi
+  return 1
+}
 PLUGIN_SRC="$SELF/decky-plugin"
 PLUGIN_DIR="$HOME/homebrew/plugins/ally-audio"
 
@@ -85,10 +95,12 @@ else
 fi
 
 echo "6/6 Plasma applet"
-if [ -d "$HOME/.local/share/plasma" ]; then
+if has_kde && [ -d "$HOME/.local/share/plasma" ]; then
   install -d "$HOME/.local/share/plasma/plasmoids"
   cp -r "$SELF/plasma/org.deck.allydsp" "$HOME/.local/share/plasma/plasmoids/"
   systemctl --user restart plasma-plasmashell.service || true
+else
+  echo "  KDE Plasma not detected; skipping the applet."
 fi
 
 "$FIX/apply.sh" || true

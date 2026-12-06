@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.1 - 2026-12-06
+
+- Install the Plasma applet only when Plasma is actually present. On GNOME,
+  headless and other desktops the panel installs the audio stack and skips the
+  applet, so it does not put KDE files into another environment.
+- `install.sh` uses the same Plasma detection.
+
 ## 1.3.0 - 2026-12-06
 
 - The Decky panel can install and repair the complete audio stack from the
