@@ -1,0 +1,48 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: decky-plugin/package-lock.json
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        working-directory: decky-plugin
+        run: npm ci
+
+      - name: Typecheck
+        working-directory: decky-plugin
+        run: npx tsc --noEmit
+
+      - name: Build frontend
+        working-directory: decky-plugin
+        run: npm run build
+
+      - name: Panel tests
+        working-directory: decky-plugin
+        run: npm test
+
+      - name: Package zip
+        working-directory: decky-plugin
+        run: python3 scripts/package.py

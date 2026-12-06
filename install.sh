@@ -15,7 +15,7 @@ install -d "$FIX"
 if [ -d "$SELF/presets" ]; then
   rm -rf "$FIX/presets"; cp -a "$SELF/presets" "$FIX/presets"
 else
-  [ -d "$FIX/presets" ] || { echo "missing presets (see dsp-lite/NOTICE.md)" >&2; exit 1; }
+  [ -d "$FIX/presets" ] || { echo "missing presets (see NOTICE.md)" >&2; exit 1; }
 fi
 if [ -d "$SELF/lv2/lsp-plugins.lv2" ]; then
   rm -rf "$FIX/lv2"; cp -a "$SELF/lv2" "$FIX/lv2"

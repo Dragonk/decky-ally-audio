@@ -1,4 +1,4 @@
-# Ally DSP — PipeWire-native Dolby chain (no EasyEffects)
+# Ally Audio — PipeWire-native Dolby chain (no EasyEffects)
 
 This is the audio stack that is actually running on the ROG Xbox Ally X (RC73XA) under
 SteamOS 3.9.5. It replaces the EasyEffects-based runtime: nothing here depends on
@@ -57,6 +57,8 @@ are generated from the official ASUS package (ASUS/Dolby tuning values), the LSP
 LGPL-3.0.
 
 ## Decky panel
+
+The panel is released from the [Decky Ally Audio repository](https://github.com/Dragonk/decky-ally-audio/releases/latest) as a standalone Decky ZIP; the installer below still copies the built panel from this checkout.
 
 `decky-plugin/` is a Decky plugin (`api_version: 1`) with audio enhancement on/off, profile,
 voicing and microphone enhancement. It holds no audio state of its own — every action calls
