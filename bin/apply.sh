@@ -24,6 +24,7 @@ else
   SRC="$PLUGIN_ACTIVE"
 fi
 OUT="$FIX/render.conf"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 TARGET=${ALLYDSP_TARGET:-alsa_output.pci-0000_64_00.6.analog-stereo}
 # Numer PCI karty zalezy od systemu/firmware (SteamOS vs CachyOS). Jesli
 # zapisana nazwa nie istnieje, bierzemy pierwsze analogowe wyjscie.
@@ -34,9 +35,29 @@ fi
 IN_NODE=allydsp_in
 OUT_NODE=allydsp_out
 UNIT=ally-dsp.service
-export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 
 log() { echo "[$(date -Is)] $*"; }
+
+# Nigdy nie nadpisujemy wyjscia wybranego przez uzytkownika (HDMI, USB, BT).
+# Domyslny sink zmieniamy na glosnik wewnetrzny tylko wtedy, gdy wskazuje on
+# na nasz wirtualny wezel albo jest pusty. Timer co 3 min nie moze przelaczac
+# dzwieku z powrotem na glosnik, gdy trwa granie na TV.
+dsp_owned_sink() {
+  case "${1:-}" in
+    ""|"$IN_NODE"|"$OUT_NODE"|effect_input.ally_dsp|effect_output.ally_dsp) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+ensure_internal_default() {
+  local current
+  current=$(pactl get-default-sink 2>/dev/null || true)
+  if dsp_owned_sink "$current"; then
+    pactl set-default-sink "$TARGET" 2>/dev/null || true
+    current="$TARGET"
+  fi
+  printf '%s\n' "$current"
+}
 
 # Jedno zrodlo prawdy: ~/ally-dsp-fix/state.json (zapisuje je dsp.sh).
 # Zgodnosc wstecz: stare instalacje SteamOS mialy settings.json pluginu Ally DSP.
@@ -59,7 +80,7 @@ elif [ -f "$LEGACY_SETTINGS" ]; then
 fi
 if [ "$enabled" != "1" ]; then
   systemctl --user stop "$UNIT" 2>/dev/null
-  pactl set-default-sink "$TARGET" 2>/dev/null
+  ensure_internal_default >/dev/null
   exit 0
 fi
 
@@ -193,9 +214,13 @@ if pactl list short sinks | grep -q "$IN_NODE"; then
   pactl set-sink-mute "$IN_NODE" 0 2>/dev/null
   # Domyslny sink to GLOSNIK, nie wezel lancucha: klawisze glosnosci maja
   # dzialac za DSP (inaczej leveler kompensuje skrecenie i glosnosc "nie dziala").
-  current=$(pactl get-default-sink 2>/dev/null)
-  [ "$current" = "$TARGET" ] || pactl set-default-sink "$TARGET"
-  log "ok: lancuch zyje, domyslny sink = $TARGET (glosnosc za DSP), wejscie = $IN_NODE"
+  # Jezeli uzytkownik wybral HDMI/USB/BT, zostawiamy jego wybor nietkniety.
+  current=$(ensure_internal_default)
+  if [ "$current" = "$TARGET" ]; then
+    log "ok: lancuch zyje, domyslny sink = $TARGET (glosnosc za DSP), wejscie = $IN_NODE"
+  else
+    log "ok: lancuch zyje, wybrane wyjscie zewnetrzne = $current (DSP pomija routing)"
+  fi
 else
   log "UWAGA: brak wezla $IN_NODE"
 fi

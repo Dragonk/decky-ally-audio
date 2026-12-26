@@ -3,6 +3,10 @@
 # Domyslny sink pozostaje FIZYCZNY, wiec klawisze glosnosci i OSD Steam reguluja
 # glosnosc ZA lancuchem - leveler nie kompensuje skrecenia.
 #
+# Routing dziala tylko wtedy, gdy aktywnym wyjsciem jest glosnik wewnetrzny.
+# Po wybraniu HDMI/TV, USB albo BT strumienie zostaja na wybranym wyjsciu,
+# a te wczesniej wciagniete do allydsp_in wracaja na nie.
+#
 # Czego NIE przenosimy: wlasnych wezlow DSP oraz wyjsc innych lancuchow
 # (np. systemowego filter-chain "ROG Ally/X" z CachyOS/Bazzite). Przeniesienie
 # ich do allydsp_in przetwarzalo by dzwiek dwa razy.
@@ -16,6 +20,11 @@ STATE_JSON="$FIX/state.json"
 LEGACY_SETTINGS="$HOME_DIR/homebrew/settings/Ally DSP/settings.json"
 IN_NODE=allydsp_in
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+PHYS=${ALLYDSP_TARGET:-alsa_output.pci-0000_64_00.6.analog-stereo}
+if command -v pactl >/dev/null 2>&1 && ! pactl list short sinks 2>/dev/null | awk '{print $2}' | grep -qx "$PHYS"; then
+  alt=$(pactl list short sinks 2>/dev/null | awk '$2 ~ /^alsa_output\./ && $2 !~ /hdmi|iec958/ {print $2; exit}')
+  [ -n "$alt" ] && PHYS="$alt"
+fi
 
 state_enabled() {
   local f="$STATE_JSON"
@@ -25,11 +34,29 @@ state_enabled() {
 }
 
 route_once() {
-  local in_id
+  local in_id phys_id default_sink route_to_dsp evac_target
   state_enabled || return 0
 
   in_id=$(pactl list short sinks 2>/dev/null | awk -v n="$IN_NODE" '$2==n {print $1; exit}')
   [ -n "$in_id" ] || return 0
+
+  default_sink=$(pactl get-default-sink 2>/dev/null || true)
+  [ -n "$default_sink" ] || return 0
+
+  phys_id=$(pactl list short sinks 2>/dev/null | awk -v n="$PHYS" '$2==n {print $1; exit}')
+  route_to_dsp=0
+  [ -n "$phys_id" ] && [ "$default_sink" = "$PHYS" ] && route_to_dsp=1
+
+  # Gdy wybrane jest wyjscie zewnetrzne (HDMI/USB/BT), strumienie, ktore
+  # plugin wczesniej wciagnal do allydsp_in, wracaja na to wyjscie. Nowych
+  # strumieni nie ruszamy.
+  evac_target=""
+  if [ "$route_to_dsp" = 0 ]; then
+    case "$default_sink" in
+      "$IN_NODE"|allydsp_out|echo-cancel-sink|effect_*|alsa_loopback*) ;;
+      *) evac_target="$default_sink" ;;
+    esac
+  fi
 
   pactl list sink-inputs 2>/dev/null | awk '
     /^Sink Input #/ {
@@ -54,7 +81,6 @@ route_once() {
     }
   ' | while IFS=$'\t' read -r idx sink node media; do
       [ -n "$idx" ] || continue
-      [ "$sink" = "$in_id" ] && continue
       case "$node" in
         allydsp_out|"ROG Ally/X corrected"|echo-cancel-playback|echo-cancel-capture|effect_*|alsa_loopback*)
           continue ;;
@@ -62,7 +88,15 @@ route_once() {
       case "$media" in
         "Ally DSP:"*|"Echo-Cancel"*) continue ;;
       esac
-      pactl move-sink-input "$idx" "$IN_NODE" >/dev/null 2>&1
+      if [ "$route_to_dsp" = 1 ]; then
+        # Tylko strumienie na fizycznym glosniku wewnetrznym (domyslnie tam
+        # trafiajace). Reczne przypiecie aplikacji do HDMI/USB zostaje.
+        [ "$sink" = "$phys_id" ] || continue
+        pactl move-sink-input "$idx" "$IN_NODE" >/dev/null 2>&1
+      elif [ -n "$evac_target" ]; then
+        [ "$sink" = "$in_id" ] || continue
+        pactl move-sink-input "$idx" "$evac_target" >/dev/null 2>&1
+      fi
     done
 }
 
@@ -72,7 +106,7 @@ while true; do
   # wlaczeniu DSP istniejace strumienie tez zostana przeciagniete.
   timeout 5 pactl subscribe 2>/dev/null | while IFS= read -r line; do
     case "$line" in
-      *sink-input*)
+      *sink-input*|*server*)
         route_once
         ;;
     esac

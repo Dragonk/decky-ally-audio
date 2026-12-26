@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.2 - 2026-12-26
+
+- Fix audio being pulled back to the internal speakers after switching the
+  output to HDMI/TV or another external device. The 3-minute timer no longer
+  forces the default sink to the internal speaker, and stream routing only
+  sends streams through the Ally DSP chain while the internal speaker is the
+  active default output. Streams already routed into the chain are released
+  to the selected external output.
+
 ## 1.3.1 - 2026-12-06
 
 - Install the Plasma applet only when Plasma is actually present. On GNOME,

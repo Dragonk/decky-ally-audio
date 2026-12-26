@@ -28,6 +28,9 @@ apps → allydsp_in (virtual sink, chain input)
   applied before the chain would be compensated and appear not to work.
 * app streams are moved into the chain by `bin/streams.sh` (the same approach the old
   EasyEffects controller used), so apps still get the tuning.
+* the DSP is bypassed when another output is chosen as default (HDMI/TV, USB, Bluetooth):
+  streams stay on that output and the periodic timer never switches the default sink back
+  to the internal speaker.
 * input of the chain is pinned to 100 %.
 
 ## Windows parity
@@ -98,10 +101,10 @@ both localizations. Details: [`decky-plugin/test/README.md`](decky-plugin/test/R
 
 | Path | Purpose |
 |---|---|
-| `bin/apply.sh` | regenerates `~/ally-dsp-fix/render.conf` from the plugin's `active/chain.conf`, restarts only when stale, re-links, keeps the default sink |
+| `bin/apply.sh` | regenerates `~/ally-dsp-fix/render.conf` from the plugin's `active/chain.conf`, restarts only when stale, re-links, keeps the internal default without overriding a chosen external output |
 | `bin/dsp.sh` | `on / off / toggle / status / json / preset <profile> <voicing> / mic …` |
 | `bin/mic.sh` | microphone: WebRTC noise suppression + AGC + high-pass (`module-echo-cancel`) |
-| `bin/streams.sh` | moves new app streams into the chain |
+| `bin/streams.sh` | moves new app streams into the chain while the internal speaker is active; leaves external outputs alone |
 | `bin/lv2ls` | liblilv-based `lv2ls` replacement (SteamOS ships liblilv, not the CLI) |
 | `units/` | user units: `ally-dsp`, apply path+timer, mic, streams |
 | `plasma/org.deck.allydsp` | Plasma 6 applet: one tray icon for audio + microphone, PL/EN from locale |
